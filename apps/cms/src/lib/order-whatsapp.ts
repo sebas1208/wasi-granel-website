@@ -194,13 +194,13 @@ export function composeOrderMessage(order: ComposeOrder, store: ComposeStore): s
 
   const lines: string[] = []
 
-  lines.push(`¡Hola ${order.customer.name}! Recibimos tu pedido en Wasi Granel.`)
+  lines.push(`¡Hola ${order.customer.name}! 👋 Gracias por tu pedido en Wasi Granel 🥜`)
   lines.push('')
   lines.push(`*Pedido:* ${order.reference}`)
   lines.push('')
 
   // ——— what they bought ———
-  lines.push('*Tu pedido*')
+  lines.push('🛒 *Tu pedido*')
   for (const item of order.items) {
     const option = item.optionLabel?.trim()
     const lineTotal = item.qty * item.unitPrice
@@ -210,16 +210,16 @@ export function composeOrderMessage(order: ComposeOrder, store: ComposeStore): s
     lines.push(`• ${parts.join(' — ')}`)
   }
   lines.push(`*Subtotal:* ${money(order.subtotal)}`)
-  if (shipping.line) lines.push(shipping.line)
+  if (shipping.line) lines.push(`🚚 ${shipping.line}`)
   lines.push(
     shipping.quoted
-      ? `*Total:* ${money(total)} (sin envío — se confirma por WhatsApp)`
-      : `*Total:* ${money(total)}`,
+      ? `💰 *Total:* ${money(total)} (sin envío — se confirma por WhatsApp)`
+      : `💰 *Total:* ${money(total)}`,
   )
   lines.push('')
 
   // ——— where it goes ———
-  lines.push('*Datos de entrega*')
+  lines.push('📍 *Datos de entrega*')
   lines.push(`Nombre: ${order.customer.name}`)
   lines.push(`Teléfono: ${displayPhone(order.customer.phone)}`)
   lines.push(`Dirección: ${order.customer.address}`)
@@ -229,27 +229,27 @@ export function composeOrderMessage(order: ComposeOrder, store: ComposeStore): s
   lines.push('')
 
   // ——— how to pay ———
-  lines.push('*Cómo pagar*')
+  lines.push('💳 *Cómo pagar*')
   lines.push('')
   lines.push(
-    'Pagas después de que confirmemos tu pedido en este chat: por transferencia bancaria o por DeUna.',
+    'Pagas después de que confirmemos tu pedido en este chat: por transferencia bancaria o por DeUna. 🙌',
   )
   lines.push('')
-  lines.push('1) Transferencia bancaria')
+  lines.push('🏦 *1) Transferencia bancaria*')
   lines.push(`Banco: ${store.pago.banco}`)
   lines.push(`Tipo de cuenta: ${store.pago.tipoCuenta}`)
   lines.push(`Número de cuenta: ${store.pago.numeroCuenta}`)
   lines.push(`Titular: ${store.pago.titular}`)
   lines.push(`RUC: ${store.pago.ruc}`)
   lines.push('')
-  lines.push('2) DeUna')
+  lines.push('📲 *2) DeUna*')
   lines.push(`Escanea el código QR o envía el pago a nuestro número DeUna: ${store.deunaNumber}`)
   // A wa.me link is TEXT ONLY and cannot attach the QR, so the message links to /pago — where the storefront
   // serves the QR the owner can replace from the CMS. Do not try to attach the image; see the module note.
   lines.push(`QR y datos completos: ${paymentPageUrl(store.siteUrl, order.reference)}`)
   lines.push('')
   lines.push(
-    `Esta conversación es con nuestro WhatsApp ${store.deunaNumber}. Cuando hayas pagado, respóndenos aquí mismo, en este mismo chat, con la confirmación del pago: así verificamos y confirmamos tu pedido.`,
+    `Esta conversación es con nuestro WhatsApp ${store.deunaNumber}. Cuando hayas pagado, respóndenos aquí mismo, en este mismo chat, con la confirmación del pago: así verificamos y confirmamos tu pedido. ✅`,
   )
   lines.push('')
   lines.push(store.pago.nota.trim())
