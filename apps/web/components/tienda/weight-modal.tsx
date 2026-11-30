@@ -49,7 +49,10 @@ import {
  *    (`− 2 +`): no field, no box, no background, no native spinner affordances around the number;
  *  - an option pill's price no longer carries "c/u" (the price is already per unit);
  *  - when that price would merely repeat the option's own label — the `$1.00` money option — it is
- *    shown once, under the label, not twice.
+ *    shown once, under the label, not twice;
+ *  - a `unit` option's pill shows ONLY its price: its label ("Porción", "Funda", "Unidad") is a
+ *    container word and the price is already per option, so the label is not rendered. Weight pills
+ *    keep their label (there it IS the quantity) and the money pill keeps its (it IS the price).
  *
  * LABELS — the owner's second correction: grams read as grams. A weight option uses its CMS label
  * when it has one ("1 lb"), otherwise the grams exactly as the data holds them ("500 g", "1 kg") via
@@ -145,6 +148,14 @@ export function WeightModal({
     // (the label), never a second "$1.00" underneath it.
     const price = unit != null ? fmtPrice(unit) : null
     const priceRepeatsLabel = price != null && price === label.trim()
+    // OWNER'S CHANGE (2026-11-29, the SAME pill, second round): a `unit` option shows ONLY its
+    // price. Its label is a CONTAINER word — "Porción", "Funda", "Unidad" — and the price is
+    // already per option, so "unidad $7.50" says nothing "$7.50" does not, and the owner asked for
+    // the price alone. Scoped to `unit` on purpose: a WEIGHT label IS the quantity ("1 lb",
+    // "500 g", "1 kg") and the MONEY label IS its price ("$1.00"), so both stay labelled. The
+    // label is not gone from the element — only from the rendered text — so `data-label` and the
+    // accessible name keep telling the CMS's own word for the option.
+    const unitPill = o.kind === "unit"
     return (
       <button
         key={optionKey(o)}
@@ -161,16 +172,25 @@ export function WeightModal({
             : "bg-surface-container-low text-secondary border-[#ead7c3] font-semibold hover:bg-surface-container hover:text-on-surface"
         }`}
       >
-        <span className="block text-xs leading-tight truncate">{label}</span>
-        {price == null ? (
-          <span className={`block text-[10px] leading-tight ${isSel ? "text-[#3a2e21]/75" : "text-muted-foreground"}`}>
-            —
-          </span>
-        ) : !priceRepeatsLabel ? (
-          <span className={`block text-[10px] leading-tight ${isSel ? "text-[#3a2e21]/75" : "text-muted-foreground"}`}>
-            {price}
-          </span>
-        ) : null}
+        {unitPill ? (
+          // The price IS the pill: no label line above it, so nothing is left where a label would
+          // be. It takes the label line's own typography and inherits the button's colour, so the
+          // selected (yellow) and unselected styling read exactly as before.
+          <span className="block text-xs leading-tight truncate">{price ?? "—"}</span>
+        ) : (
+          <>
+            <span className="block text-xs leading-tight truncate">{label}</span>
+            {price == null ? (
+              <span className={`block text-[10px] leading-tight ${isSel ? "text-[#3a2e21]/75" : "text-muted-foreground"}`}>
+                —
+              </span>
+            ) : !priceRepeatsLabel ? (
+              <span className={`block text-[10px] leading-tight ${isSel ? "text-[#3a2e21]/75" : "text-muted-foreground"}`}>
+                {price}
+              </span>
+            ) : null}
+          </>
+        )}
       </button>
     )
   }

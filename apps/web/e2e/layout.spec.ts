@@ -954,12 +954,14 @@ test("unit-priced product: ONE unit option + a quantity, no weight options and n
 
   const price = dialog.getByTestId("modal-price")
   await expect(price).toHaveText("$1.25")
-  // THE OWNER'S PRESENTATION CHANGE (2026-11-29): the pill's price sub-label used to read
-  // "$1.25 c/u" — redundant, the price is already per unit. It now reads the label and the price,
-  // and nothing else. The LABEL is still whatever the CMS holds: literally "unidad", lowercase, and
-  // deliberately not tidied up here.
+  // THE OWNER'S PRESENTATION CHANGE (2026-11-29), SECOND ROUND ON THIS SAME PILL: the pill used to
+  // read the CMS label over the price ("unidad" / "$1.25 c/u", later "unidad$1.25"). The owner asked
+  // for the price ALONE: a `unit` label ("unidad", "Porción", "Funda") is a container word and the
+  // price is already per option, so "unidad $1.25" tells the customer nothing "$1.25" does not. The
+  // unit pill therefore renders ONLY its price — the label survives on the element as `data-label`
+  // (asserted above), so the CMS's own word is still on the DOM and in the accessible name.
   const unitPillText = await options.first().evaluate((e) => (e.textContent || "").replace(/\s+/g, " ").trim())
-  expect(unitPillText, "the unit pill: the CMS label + ONE price, no 'c/u'").toBe("unidad$1.25")
+  expect(unitPillText, "the unit pill: the price alone, no label, no 'c/u'").toBe("$1.25")
 
   // The quantity is no longer a number input either (same owner's change): the number is displayed
   // between the two buttons, so 3 is reached the way a customer reaches it — with the + button.
