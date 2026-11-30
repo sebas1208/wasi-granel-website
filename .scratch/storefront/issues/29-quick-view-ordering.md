@@ -1,6 +1,7 @@
 # 29: Quick View ordering — defined options with multipliers, no free weight
 
-**Status:** ready-for-agent — decided by the owner 2026-11-17; not started.
+**Status:** DONE 2026-11-17. All five acceptance boxes met and verified; the gate is green and was
+re-run by the parent. Two data findings are recorded under Acceptance.
 
 **What to build:** the ordering control in the product Quick View. Today it accepts an **arbitrary weight**;
 the owner wants that removed.
@@ -79,8 +80,39 @@ the file being rewritten, so they go with it. Worth striking from ticket 24 rath
 `check:layout` green, `tsc` and `lint` clean.
 
 ## Acceptance
-- [ ] The Quick View offers only the product's defined options, each with a multiplier.
-- [ ] A dollar amount is offered for weight-priced products and **not** for unit-priced ones.
-- [ ] No free-text or arbitrary-weight input remains anywhere in the ordering path.
-- [ ] Weight options display a derived label (e.g. 454 → "1 lb").
-- [ ] `check:layout` green at desktop 1280 and mobile 390; `tsc` and `lint` clean.
+- [x] The Quick View offers only the product's defined options, each with a multiplier.
+      **Verified 2026-11-17** in a real browser at 1280 and 390: Almendras offers its five defined options,
+      each with its own `− n +` multiplier, defaulting to 1×. The free amount input, the "Aplicar" button and
+      every `MIN_GRAMS` error path are gone.
+- [x] A dollar amount is offered for weight-priced products and **not** for unit-priced ones.
+      **Verified 2026-11-17** — Manzanilla (unit) offers exactly one row, no weight rows and no money row.
+      Quinoa (weight-priced) offers its `$1.00` row. All 95 money options in the catalog sit on weight-priced
+      products.
+- [x] No free-text or arbitrary-weight input remains anywhere in the ordering path.
+      **Verified 2026-11-17** — `#custom-amount` count 0, and the gate now asserts its absence rather than
+      its presence.
+- [x] Weight options display a derived label (e.g. 454 → "1 lb").
+      **Verified 2026-11-17** — 454 → "1 lb". See the open question below: the derivation follows the
+      product's own unit, which reads awkwardly for round gram figures.
+- [x] `check:layout` green at desktop 1280 and mobile 390; `tsc` and `lint` clean.
+      **Verified 2026-11-17** by the parent's own run: **36 passed, 2 skipped, 0 failed**; `tsc` exit 0;
+      `lint` 0 errors.
+
+The gate assertions that protected the removed behaviour were rewritten to the new truth, with the comment
+recording that the owner reversed an earlier decision — that block was a deliberate regression guard from a
+previous round, so it is contradicted in writing rather than quietly dropped. The unit-product test was
+strengthened, not relaxed.
+
+**Verified end to end:** a control-produced weight line at a multiplier of 2 stored `optionLabel '1 lb'`,
+`grams 453.592`, `qty 2` with the right subtotal, and money/unit lines stored alongside it. The write path
+accepted every shape the new control produces, unchanged.
+
+## Two data findings, neither a control bug
+
+1. **Derived labels read awkwardly for round gram figures.** `formatInUnit` follows the product's pricing
+   unit, so a 500 g option on a per-lb product reads **"1.10 lb"**. 450 of 604 weight options carry no CMS
+   label, so this affects most of the catalog. A sensible fix would prefer the unit the figure is round in —
+   454 → "1 lb", 500 → "500 g" — but it is a presentation decision and it is the owner's.
+2. **Four products have a single 25 g option on a `$0/lb` rate** (`semillas-de-amapola-25-gr`,
+   `cloruro-de-calcio`, `agar-agar`, `alginato`), which renders as **"0.06 lb · $0.00"**. That is the known
+   unpriced-product data gap, not the control, and it disappears when the real prices are loaded.
