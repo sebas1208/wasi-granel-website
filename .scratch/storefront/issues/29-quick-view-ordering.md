@@ -1,7 +1,14 @@
 # 29: Quick View ordering — defined options with multipliers, no free weight
 
-**Status:** DONE 2026-11-17. All five acceptance boxes met and verified; the gate is green and was
-re-run by the parent. Two data findings are recorded under Acceptance.
+**Status:** BUILDING 2026-11-17 — reopened. It was closed and the owner then looked at it in the browser and
+rejected the interaction. **His words:** "the UI/UX is bad, I don't want to have a list per option, better a
+option selector and then a quantity selector. Then g and kg should read as it don't translate to lb."
+
+So the rules below stand (defined options, the dollar option only on weight-priced products, unit options take
+quantity only, no arbitrary weight) but the SHAPE changes: one option selected plus one quantity, one cart
+line — not a row per option each carrying its own multiplier. And the labels stop converting into the
+product's pricing unit: a 500 g option reads "500 g", not "1.10 lb". That reverses this ticket's own earlier
+acceptance line about a derived label, at the owner's instruction.
 
 **What to build:** the ordering control in the product Quick View. Today it accepts an **arbitrary weight**;
 the owner wants that removed.
