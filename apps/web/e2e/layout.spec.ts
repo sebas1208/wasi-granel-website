@@ -494,10 +494,36 @@ test("quick view: canonical rate, refreshed design blocks, and ONE option + ONE 
   )
   await expect(options.nth(4)).toHaveAttribute("data-label", "$1.00")
 
+  // THE OWNER'S PRESENTATION CHANGE (2026-11-29), after he circled the offending elements in
+  // screenshots: the pill's price sub-label read "$6.60 c/u" — redundant, the price is already per
+  // unit — and the money option showed its figure TWICE, because its label IS "$1.00". So each pill
+  // now reads label + price, with no "c/u" and no repeated figure. (These pills previously carried
+  // no text assertion at all; this is the new truth, not a loosened one.) The label itself is still
+  // whatever the CMS holds — nothing here rewrites the data.
+  const pillText = await options.evaluateAll((els) => els.map((e) => (e.textContent || "").replace(/\s+/g, " ").trim()))
+  expect(pillText, "option pills: the label plus ONE price, no 'c/u'").toEqual([
+    "1 lb$5.99",
+    "½ lb$3.00",
+    "500 g$6.60",
+    "1 kg$13.21",
+    "$1.00",
+  ])
+  await expect(options.nth(4), "the money option must not repeat its own label as its price").not.toContainText(
+    "$1.00 $1.00",
+  )
+
   // ONE quantity control for the ONE selected option (not one per option).
+  // THE SAME OWNER'S CHANGE (2026-11-29): the quantity stopped being a number INPUT — the browser
+  // drew it as a field with spinner arrows, which is the box he circled. It is now the number simply
+  // displayed between the two buttons (`− 2 +`): same element and same id, no field, no box, but
+  // still a `spinbutton` so it is announced as a quantity. Its value is therefore asserted as text
+  // (and via aria-valuenow) rather than as an input's value.
   const qtyInput = dialog.locator("#modal-qty")
   await expect(qtyInput, "one quantity control, and only one").toHaveCount(1)
-  await expect(qtyInput).toHaveValue("1")
+  await expect(qtyInput, "the quantity is no longer a number input box").not.toHaveAttribute("type", "number")
+  await expect(qtyInput, "the quantity is still announced as a spinbutton").toHaveAttribute("role", "spinbutton")
+  await expect(qtyInput).toHaveText("1")
+  await expect(qtyInput).toHaveAttribute("aria-valuenow", "1")
 
   // Picking the 500 g option: the control SHOWS grams, and the price follows the canonical rate.
   await options.nth(2).click()
@@ -508,7 +534,8 @@ test("quick view: canonical rate, refreshed design blocks, and ONE option + ONE 
 
   // ...and the quantity multiplies that ONE option: 2 × 500 g
   await dialog.getByRole("button", { name: "Añadir una unidad de 500 g" }).click()
-  await expect(qtyInput).toHaveValue("2")
+  await expect(qtyInput).toHaveText("2")
+  await expect(qtyInput).toHaveAttribute("aria-valuenow", "2")
   await expect(dialog.getByTestId("modal-selection-label")).toHaveText("500 g × 2")
   await expect(dialog.getByTestId("modal-price")).toHaveText("$13.20")
 
@@ -535,7 +562,7 @@ test("quick view: canonical rate, refreshed design blocks, and ONE option + ONE 
     "aria-checked",
     "true",
   )
-  await expect(qtyInput, "and from a quantity of 1").toHaveValue("1")
+  await expect(qtyInput, "and from a quantity of 1").toHaveText("1")
   await expect(dialog.getByTestId("modal-selection-label")).toHaveText("1 lb")
   await expect(dialog.getByTestId("modal-price")).toHaveText("$5.99")
   await expect(dialog.getByTestId("modal-canonical-price"), "the canonical price is untouched").toHaveText("$5.99")
@@ -927,7 +954,22 @@ test("unit-priced product: ONE unit option + a quantity, no weight options and n
 
   const price = dialog.getByTestId("modal-price")
   await expect(price).toHaveText("$1.25")
-  await dialog.locator("#unit-qty").fill("3")
+  // THE OWNER'S PRESENTATION CHANGE (2026-11-29): the pill's price sub-label used to read
+  // "$1.25 c/u" — redundant, the price is already per unit. It now reads the label and the price,
+  // and nothing else. The LABEL is still whatever the CMS holds: literally "unidad", lowercase, and
+  // deliberately not tidied up here.
+  const unitPillText = await options.first().evaluate((e) => (e.textContent || "").replace(/\s+/g, " ").trim())
+  expect(unitPillText, "the unit pill: the CMS label + ONE price, no 'c/u'").toBe("unidad$1.25")
+
+  // The quantity is no longer a number input either (same owner's change): the number is displayed
+  // between the two buttons, so 3 is reached the way a customer reaches it — with the + button.
+  const unitQty = dialog.locator("#unit-qty")
+  await expect(unitQty, "the quantity is still announced as a spinbutton").toHaveAttribute("role", "spinbutton")
+  await expect(unitQty).not.toHaveAttribute("type", "number")
+  await dialog.getByRole("button", { name: "Añadir una unidad de unidad" }).click()
+  await dialog.getByRole("button", { name: "Añadir una unidad de unidad" }).click()
+  await expect(unitQty).toHaveText("3")
+  await expect(unitQty).toHaveAttribute("aria-valuenow", "3")
   await expect(dialog.getByTestId("modal-selection-label")).toHaveText("unidad × 3")
   await expect(price).toHaveText("$3.75")
 

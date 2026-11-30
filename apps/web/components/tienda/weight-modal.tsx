@@ -43,6 +43,14 @@ import {
  * MIN_GRAMS is not a customer-facing rule here — an arbitrary weight below the 50 g floor is no
  * longer expressible (it stays in lib/payload.ts: the pricing floor maths uses it).
  *
+ * PRESENTATION, NOT RULES — the owner's third look at this modal (2026-11-29), after the screenshots
+ * with the offending element circled. Three things only, nothing about the ordering rules above:
+ *  - the quantity is no longer a number INPUT. It is a plain display between the two stepper buttons
+ *    (`− 2 +`): no field, no box, no background, no native spinner affordances around the number;
+ *  - an option pill's price no longer carries "c/u" (the price is already per unit);
+ *  - when that price would merely repeat the option's own label — the `$1.00` money option — it is
+ *    shown once, under the label, not twice.
+ *
  * LABELS — the owner's second correction: grams read as grams. A weight option uses its CMS label
  * when it has one ("1 lb"), otherwise the grams exactly as the data holds them ("500 g", "1 kg") via
  * `formatGrams` — NEVER converted into the product's pricing unit. `formatInUnit` is deliberately not
@@ -131,6 +139,12 @@ export function WeightModal({
     const isSel = selected != null && optionKey(o) === optionKey(selected)
     const unit = optionPrice(product, o)
     const label = optionText(o)
+    // OWNER'S CHANGE (2026-11-29): the price stood there as "$6.60 c/u". The price is already the
+    // price PER UNIT, so the "c/u" suffix is redundant and is gone. And when the price can only
+    // repeat the option's own label — the money option's label IS "$1.00" — it is shown ONCE
+    // (the label), never a second "$1.00" underneath it.
+    const price = unit != null ? fmtPrice(unit) : null
+    const priceRepeatsLabel = price != null && price === label.trim()
     return (
       <button
         key={optionKey(o)}
@@ -148,9 +162,15 @@ export function WeightModal({
         }`}
       >
         <span className="block text-xs leading-tight truncate">{label}</span>
-        <span className={`block text-[10px] leading-tight ${isSel ? "text-[#3a2e21]/75" : "text-muted-foreground"}`}>
-          {unit != null ? `${fmtPrice(unit)} c/u` : "—"}
-        </span>
+        {price == null ? (
+          <span className={`block text-[10px] leading-tight ${isSel ? "text-[#3a2e21]/75" : "text-muted-foreground"}`}>
+            —
+          </span>
+        ) : !priceRepeatsLabel ? (
+          <span className={`block text-[10px] leading-tight ${isSel ? "text-[#3a2e21]/75" : "text-muted-foreground"}`}>
+            {price}
+          </span>
+        ) : null}
       </button>
     )
   }
@@ -357,7 +377,12 @@ export function WeightModal({
             <div className="sticky bottom-0 bg-surface-container-lowest pt-3 pb-1 -mx-6 sm:-mx-8 px-6 sm:px-8 border-t border-[#f3dfcb]/60">
               {/* ONE quantity for the ONE selected option, then add — one cart line. The stepper is
                   Stitch's own (`modal-qty-minus` / `modal-qty-value` / `modal-qty-plus`) sitting beside
-                  the CTA. `#unit-qty` is kept for a unit-priced product's quantity, as before. */}
+                  the CTA. `#unit-qty` is kept for a unit-priced product's quantity, as before.
+                  OWNER'S CHANGE (2026-11-29): the middle element used to be an `<input type="number">`,
+                  which the browser drew as a field with spinner arrows — the box he circled. It is now
+                  a plain display of the number between the two buttons: `− 2 +`, nothing around it. It
+                  stays a `spinbutton` for assistive tech (name + aria-valuenow/min/max) and keeps the
+                  arrow-key behaviour the input had, so it is still operable and announced without the box. */}
               <div className="flex items-center gap-3 mb-4 mt-1">
                 <div className="flex items-center border border-[#d3c5ab] rounded-2xl bg-surface p-1 shadow-2xs shrink-0">
                   <button
@@ -369,17 +394,35 @@ export function WeightModal({
                   >
                     <span className="material-symbols-outlined text-[18px]">remove</span>
                   </button>
-                  <input
+                  <span
                     id={weightPriced ? "modal-qty" : "unit-qty"}
-                    type="number"
-                    min={1}
-                    max={999}
-                    inputMode="numeric"
-                    value={qty}
+                    data-testid="modal-qty-value"
+                    role="spinbutton"
+                    tabIndex={0}
                     aria-label={`Cantidad de ${selectedLabel}`}
-                    onChange={(e) => setQty(clampQty(parseInt(e.target.value, 10)))}
-                    className="w-9 h-8 bg-transparent text-center text-xs font-bold text-on-surface outline-none"
-                  />
+                    aria-valuenow={qty}
+                    aria-valuemin={1}
+                    aria-valuemax={999}
+                    aria-valuetext={`${qty}`}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowUp") {
+                        e.preventDefault()
+                        setQty((q) => clampQty(q + 1))
+                      } else if (e.key === "ArrowDown") {
+                        e.preventDefault()
+                        setQty((q) => clampQty(q - 1))
+                      } else if (e.key === "Home") {
+                        e.preventDefault()
+                        setQty(1)
+                      } else if (e.key === "End") {
+                        e.preventDefault()
+                        setQty(999)
+                      }
+                    }}
+                    className="w-9 h-8 flex items-center justify-center text-center text-xs font-bold text-on-surface tabular-nums rounded-md outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-deep-amber"
+                  >
+                    {qty}
+                  </span>
                   <button
                     type="button"
                     aria-label={`Añadir una unidad de ${selectedLabel}`}
