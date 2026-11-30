@@ -41,8 +41,13 @@ export const ORDER_STATUSES = [
  */
 export function normalisePhone(raw: string): string {
   const digits = raw.replace(/\D/g, '')
-  if (digits.length === 10 && digits.startsWith('0')) return `593${digits.slice(1)}`
-  return digits
+  // Every shape the checkout accepts has to end up as 593…, because that is what the WhatsApp link is built
+  // from — a stored `969074930` would produce a wa.me link to a number that does not exist, and the store
+  // would never reach the customer. The checkout accepts the local `09…` form (what people actually type),
+  // that same number without its trunk zero, and the international forms.
+  if (digits.length === 10 && digits.startsWith('0')) return `593${digits.slice(1)}` // 0969074930
+  if (digits.length === 9 && digits.startsWith('9')) return `593${digits}` // 969074930
+  return digits // already 593…
 }
 
 /** `WG-YYYY-NNNN`, sequential within the year. */

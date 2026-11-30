@@ -376,7 +376,7 @@ export function CheckoutForm({
                 onChange={(e) => set("phone", e.target.value)}
                 aria-invalid={!!errors.phone}
                 aria-describedby={errors.phone ? "err-phone" : undefined}
-                placeholder="Ej. +593 9 9999 9999"
+                placeholder="Ej. 099 999 9999"
               />
               {err("phone", "err-phone")}
               <p className="text-xs text-on-surface-variant flex items-center gap-1.5 mt-0.5">
@@ -472,8 +472,16 @@ export function CheckoutForm({
                   aria-invalid={!!errors.privacy}
                 />
                 <label className="text-xs sm:text-sm text-on-surface-variant leading-snug cursor-pointer" htmlFor="consent-privacy">
-                  Acepto el tratamiento de mis datos de contacto para gestionar mi pedido, según la Política
-                  de Privacidad de Wasi Granel.
+                  Acepto el tratamiento de mis datos de contacto para gestionar mi pedido, según la{" "}
+                  <a
+                    className="text-primary font-semibold underline underline-offset-2 hover:no-underline"
+                    href="/legal/privacy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Política de Privacidad
+                  </a>{" "}
+                  de Wasi Granel.
                 </label>
               </div>
               {err("privacy", "err-privacy")}
