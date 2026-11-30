@@ -223,12 +223,19 @@ export function CheckoutForm({
         </div>
       ) : (
         <>
-          <div className="py-4 flex flex-col gap-4 divide-y divide-outline-variant/40">
+          {/* THE OWNER'S SPACING CORRECTION (2026-11-29), the same one he asked for in the cart
+              drawer (components/tienda/cart-drawer.tsx) and reported here next: the space hangs BELOW
+              each row, not above it. Top padding separated the rows from each other but left the LAST
+              row flush against the block underneath (the Subtotal rule), which is the gap he kept
+              seeing. Values are the drawer's own — container pt-4 pb-6, row pb-5 with none on the
+              last — so the two surfaces read as one design. Spacing only: no wording, totals or
+              behaviour changed. */}
+          <div className="pt-4 pb-6 flex flex-col gap-4 divide-y divide-outline-variant/40">
             {lines.map((l) => (
               <div
                 key={l.id}
                 data-testid="checkout-summary-line"
-                className="pt-3 first:pt-0 flex flex-col gap-2.5"
+                className="pb-5 last:pb-0 flex flex-col gap-2.5"
               >
                 <div className="flex justify-between items-start gap-2">
                   <div className="flex gap-3 min-w-0">
