@@ -237,8 +237,9 @@ test("carousel next snaps to a card boundary (no half card on the left)", async 
 // ---------------------------------------------------------------------------
 // /tienda (ticket 12) — desktop sidebar + 4-col grid / mobile stacked + 2-col,
 // URL-driven filters (proves client hydration), and the Quick View's ordering
-// control: the product's DEFINED options with a multiplier each, no arbitrary
-// weight (owner's decision, ticket 29).
+// control: ONE option picked from the product's DEFINED options + ONE quantity,
+// no arbitrary weight (owner's decision, ticket 29 — interaction revised after
+// he rejected the list-with-a-multiplier-per-option build).
 // ---------------------------------------------------------------------------
 
 test("tienda layout: desktop sidebar + 3-col grid, mobile drawer + 2-col", async ({ page }) => {
@@ -411,7 +412,7 @@ test("tienda filter: clicking a category updates the URL (client interactivity)"
   await page.getByTestId("catalog-card").first().waitFor({ timeout: 20_000 })
 })
 
-test("quick view: canonical rate, refreshed design blocks, and defined options with multipliers", async ({ page }) => {
+test("quick view: canonical rate, refreshed design blocks, and ONE option + ONE quantity", async ({ page }) => {
   await page.goto("/tienda?categoria=frutos-secos")
   await page.getByTestId("catalog-card").first().waitFor({ timeout: 20_000 })
 
@@ -439,7 +440,6 @@ test("quick view: canonical rate, refreshed design blocks, and defined options w
   await expect(dialog.getByTestId("modal-price")).toHaveText("$5.99")
   await expect(dialog.getByText("Beneficios Clave")).toBeVisible()
   await expect(dialog.getByText("Envíos 24h")).toBeVisible()
-  await expect(dialog.getByTestId("modal-gram-selector")).toBeVisible()
   await expect(dialog.getByTestId("modal-add-to-cart")).toBeVisible()
 
   // ... and the blocks the user dropped
@@ -450,78 +450,114 @@ test("quick view: canonical rate, refreshed design blocks, and defined options w
   // THE OWNER REVERSED AN EARLIER DECISION HERE (ticket 29, 2026-11-17). This block used to assert
   // that a product with no weight-kind option "must be buyable at ANY weight": it drove the free
   // `#custom-amount` input and its 50 g floor ("Mínimo 50 g"). The owner dropped that input — the
-  // customer orders the product's DEFINED options, each with a MULTIPLIER, which is how the amounts
-  // the input used to express stay reachable ("1lb, 2lb, 3kg or $5 because are multipliers of the
-  // defined options"). So the old assertion is not weakened, it is asserted on its new rules.
+  // customer orders the product's DEFINED options ("1lb, 2lb, 3kg or $5 because are multipliers of
+  // the defined options"). So the old assertion is not weakened, it is asserted on its new rules.
   await expect(dialog.locator("#custom-amount"), "the free exact-amount input is gone").toHaveCount(0)
   await expect(dialog.getByRole("button", { name: "Aplicar" }), "the amount apply button is gone").toHaveCount(0)
   await expect(dialog.getByText(/Mínimo \d+ g/), "the 50 g floor is no longer a customer-facing rule").toHaveCount(0)
   await expect(dialog.getByTestId("modal-amount-error"), "no amount error path remains").toHaveCount(0)
 
-  // What the control offers instead: Almendras' own options, in CMS order — its weight options plus
-  // the $ option, which is offered ONLY because Almendras is weight-priced. Each row has a multiplier.
-  const rows = dialog.getByTestId("modal-option-row")
-  await expect(rows, "every defined option is offered as a row").toHaveCount(5)
-  await expect(rows.nth(0)).toHaveAttribute("data-kind", "weight")
-  await expect(rows.nth(0)).toContainText("1 lb")
-  await expect(rows.nth(0), "the first option starts at a multiplier of 1").toHaveAttribute("data-multiplier", "1")
-  await expect(rows.nth(1)).toContainText("½ lb")
-  // 500 g / 1000 g carry no label in the CMS — the UI derives it from the grams via formatInUnit
-  await expect(rows.nth(2), "a weight option with no CMS label shows its derived label").toContainText("1.10 lb")
-  await expect(rows.nth(3)).toContainText("2.20 lb")
-  await expect(rows.nth(4), "a weight-priced product also offers the dollar option").toHaveAttribute("data-kind", "money")
-  await expect(rows.nth(4)).toContainText("$1.00")
+  // THE OWNER REVERSED THE FIRST BUILD OF THIS CONTROL TOO (ticket 29 REVISION, after he looked at
+  // it in the browser, 2026-11-17): "the UI/UX is bad, I don't want to have a list per option, better
+  // a option selector and then a quantity selector". So there is no longer a row-with-its-own-
+  // multiplier per option, and adding can no longer produce several cart lines at once. What the
+  // control offers instead: ONE selector over the product's own options, in CMS order — its weight
+  // options plus the $ option, which is offered ONLY because Almendras is weight-priced — and ONE
+  // quantity for the selected one.
+  const selector = dialog.getByTestId("modal-option-selector")
+  await expect(selector, "the options live in ONE selector").toBeVisible()
+  await expect(selector, "the selector is a single-choice group").toHaveAttribute("role", "radiogroup")
+  await expect(
+    dialog.locator('[data-testid="modal-option-row"]'),
+    "the list of rows-with-multipliers is gone",
+  ).toHaveCount(0)
 
-  // The multiplier IS the ordering control now: 2 × the 1 lb option = 2 lb, at 2 × its price
-  await rows.nth(0).getByRole("button", { name: "Añadir una unidad de 1 lb" }).click()
-  await expect(rows.nth(0)).toHaveAttribute("data-multiplier", "2")
-  await expect(dialog.getByTestId("modal-selection-label")).toHaveText("1 lb × 2")
-  await expect(dialog.getByTestId("modal-price")).toHaveText("$11.98")
+  const options = dialog.getByTestId("modal-option")
+  await expect(options, "every defined option is offered once").toHaveCount(5)
+  await expect(options.nth(0)).toHaveAttribute("data-kind", "weight")
+  await expect(options.nth(0), "the first option is the canonical unit").toHaveAttribute("data-label", "1 lb")
+  await expect(options.nth(0), "exactly one option is selected").toHaveAttribute("aria-checked", "true")
+  await expect(options.nth(1)).toHaveAttribute("data-label", "½ lb")
+  // 500 g / 1000 g carry no label in the CMS. THE OWNER'S SECOND CORRECTION (ticket 29 revision):
+  // "g and kg should read as it don't translate to lb" — so the grams read as the data holds them.
+  // (formatInUnit, which the canonical price text still uses, rendered 500 g as "1.10 lb".)
+  await expect(options.nth(2), "a label-less weight option shows its GRAMS, not pounds").toHaveAttribute(
+    "data-label",
+    "500 g",
+  )
+  await expect(options.nth(2), "no pound figure anywhere on that option").not.toContainText("lb")
+  await expect(options.nth(3), "a gram figure at 1000 reads as kg").toHaveAttribute("data-label", "1 kg")
+  await expect(options.nth(3), "no pound figure anywhere on that option").not.toContainText("lb")
+  await expect(options.nth(4), "a weight-priced product also offers the dollar option").toHaveAttribute(
+    "data-kind",
+    "money",
+  )
+  await expect(options.nth(4)).toHaveAttribute("data-label", "$1.00")
 
-  // ...and "$5 of almendras" is expressed as 5 × the $1 option (there is no free dollar amount)
-  const moneyRow = rows.nth(4)
-  for (let i = 0; i < 5; i++) {
-    await moneyRow.getByRole("button", { name: "Añadir una unidad de $1.00" }).click()
-  }
-  await expect(moneyRow).toHaveAttribute("data-multiplier", "5")
-  await expect(dialog.getByTestId("modal-selection-label"), "two options are selected").toHaveText("2 opciones")
-  await expect(dialog.getByTestId("modal-price")).toHaveText("$16.98") // 2 × 5.99 + 5 × 1.00
+  // ONE quantity control for the ONE selected option (not one per option).
+  const qtyInput = dialog.locator("#modal-qty")
+  await expect(qtyInput, "one quantity control, and only one").toHaveCount(1)
+  await expect(qtyInput).toHaveValue("1")
 
-  // The CTA really adds EVERY multiplied option — one cart line each — and closes the modal
+  // Picking the 500 g option: the control SHOWS grams, and the price follows the canonical rate.
+  await options.nth(2).click()
+  await expect(options.nth(2), "the picked option is the selected one").toHaveAttribute("aria-checked", "true")
+  await expect(options.nth(0), "selecting one deselects the other").toHaveAttribute("aria-checked", "false")
+  await expect(dialog.getByTestId("modal-selection-label")).toHaveText("500 g")
+  await expect(dialog.getByTestId("modal-price")).toHaveText("$6.60")
+
+  // ...and the quantity multiplies that ONE option: 2 × 500 g
+  await dialog.getByRole("button", { name: "Añadir una unidad de 500 g" }).click()
+  await expect(qtyInput).toHaveValue("2")
+  await expect(dialog.getByTestId("modal-selection-label")).toHaveText("500 g × 2")
+  await expect(dialog.getByTestId("modal-price")).toHaveText("$13.20")
+
+  // The CTA adds EXACTLY ONE cart line — the selected option at the selected quantity — and closes
   await dialog.getByTestId("modal-add-to-cart").click()
   await dialog.waitFor({ state: "hidden", timeout: 3_000 })
   await expect(page.getByTestId("cart-toast")).toContainText("Almendras")
   const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("wg-cart") || "[]"))
-  expect(cart, "one cart line per multiplied option").toHaveLength(2)
-  expect(cart.find((l: { kind: string }) => l.kind === "weight"), "2 × the 1 lb option").toMatchObject({
+  expect(cart, "one selection + one quantity = one cart line").toHaveLength(1)
+  expect(cart[0], "the cart line shows what the control showed (grams, not pounds)").toMatchObject({
     name: "Almendras",
     kind: "weight",
-    grams: 453.592,
-    label: "1 lb",
+    grams: 500,
+    label: "500 g",
     qty: 2,
-    unitPrice: 5.99,
+    unitPrice: 6.6,
   })
-  expect(cart.find((l: { kind: string }) => l.kind === "money"), "5 × the $1 option = $5").toMatchObject({
-    name: "Almendras",
+
+  // Reopen: the default selection is back, and the dollar option really is orderable on a
+  // weight-priced product — a second add makes a second line (never two lines from one add).
+  await card.click()
+  await dialog.waitFor({ state: "visible", timeout: 3_000 })
+  await expect(options.nth(0), "reopening starts from the first defined option again").toHaveAttribute(
+    "aria-checked",
+    "true",
+  )
+  await expect(qtyInput, "and from a quantity of 1").toHaveValue("1")
+  await expect(dialog.getByTestId("modal-selection-label")).toHaveText("1 lb")
+  await expect(dialog.getByTestId("modal-price")).toHaveText("$5.99")
+  await expect(dialog.getByTestId("modal-canonical-price"), "the canonical price is untouched").toHaveText("$5.99")
+
+  await options.nth(4).click()
+  await expect(dialog.getByTestId("modal-selection-label")).toHaveText("$1.00")
+  await expect(dialog.getByTestId("modal-price")).toHaveText("$1.00")
+  await dialog.getByTestId("modal-add-to-cart").click()
+  await dialog.waitFor({ state: "hidden", timeout: 3_000 })
+  const cart2 = await page.evaluate(() => JSON.parse(localStorage.getItem("wg-cart") || "[]"))
+  expect(cart2, "the dollar option is its own single line").toHaveLength(2)
+  expect(cart2.find((l: { kind: string }) => l.kind === "money"), "$1 of almendras").toMatchObject({
     kind: "money",
     amount: 1,
     label: "$1.00",
-    qty: 5,
+    qty: 1,
     unitPrice: 1,
   })
 
-  // Reopen and close with the design's X (regression: the card's onClick used to re-open it)
+  // "Leer más" must not push the add-to-cart button out of view
   await card.click()
   await dialog.waitFor({ state: "visible", timeout: 3_000 })
-
-  // Reopening starts from the default option again (1 × the first defined option), and the canonical
-  // price at the top is untouched by any selection.
-  await expect(dialog.getByTestId("modal-option-row").nth(0)).toHaveAttribute("data-multiplier", "1")
-  await expect(dialog.getByTestId("modal-selection-label")).toHaveText("1 lb")
-  await expect(dialog.getByTestId("modal-price")).toHaveText("$5.99")
-  await expect(dialog.getByTestId("modal-canonical-price")).toHaveText("$5.99")
-
-  // "Leer más" must not push the add-to-cart button out of view
   const leer = dialog.getByRole("button", { name: "Leer más" })
   if (await leer.isVisible()) {
     await leer.click()
@@ -860,7 +896,7 @@ test("contacto: the form validates and never fakes a successful send", async ({ 
   await expect(page.getByTestId("contact-form")).not.toContainText("Sucursal de Interés")
 })
 
-test("unit-priced product: plain numeric quantity, no weight pills", async ({ page }) => {
+test("unit-priced product: ONE unit option + a quantity, no weight options and no dollar option", async ({ page }) => {
   await page.goto("/tienda?q=Manzanilla")
   await page.getByTestId("catalog-card").first().waitFor({ timeout: 20_000 })
   const card = page
@@ -871,20 +907,36 @@ test("unit-priced product: plain numeric quantity, no weight pills", async ({ pa
   const dialog = page.getByRole("dialog")
   await dialog.waitFor({ state: "visible", timeout: 5_000 })
 
-  await expect(dialog.locator("#unit-qty"), "unit products ask for a quantity").toBeVisible()
-  await expect(dialog.getByTestId("modal-gram-selector"), "unit products get no weight pills").toHaveCount(0)
   // THE OWNER'S DECISION (ticket 29): a unit option takes a quantity and nothing else — you cannot
-  // buy "a dollar of a unit" — so this control offers the unit option with a multiplier and no
-  // weight row, no $ row, and no free amount.
-  await expect(dialog.getByTestId("modal-option-row"), "only the unit option is offered").toHaveCount(1)
-  await expect(dialog.locator('[data-testid="modal-option-row"][data-kind="weight"]')).toHaveCount(0)
-  await expect(dialog.locator('[data-testid="modal-option-row"][data-kind="money"]')).toHaveCount(0)
+  // buy "a dollar of a unit". The control is now ONE option selector + ONE quantity (revision after
+  // the owner rejected the per-option rows), and for a unit-priced product that selector can only
+  // hold its unit option(s): no weight option, no $ option, no free amount.
+  await expect(dialog.getByTestId("modal-option-selector"), "the option selector is there").toBeVisible()
+  await expect(dialog.locator("#modal-gram-selector"), "unit products get no weight selector").toHaveCount(0)
+  await expect(dialog.locator("#modal-qty"), "the weight-quantity control does not exist here").toHaveCount(0)
+  await expect(dialog.locator("#unit-qty"), "unit products ask for a quantity").toBeVisible()
+
+  const options = dialog.getByTestId("modal-option")
+  await expect(options, "only the unit option is offered").toHaveCount(1)
+  await expect(options.first()).toHaveAttribute("data-kind", "unit")
+  await expect(options.first()).toHaveAttribute("data-label", "unidad")
+  await expect(options.first(), "and it is the selected one").toHaveAttribute("aria-checked", "true")
+  await expect(dialog.locator('[data-testid="modal-option"][data-kind="weight"]')).toHaveCount(0)
+  await expect(dialog.locator('[data-testid="modal-option"][data-kind="money"]')).toHaveCount(0)
   await expect(dialog.locator("#custom-amount")).toHaveCount(0)
 
   const price = dialog.getByTestId("modal-price")
   await expect(price).toHaveText("$1.25")
   await dialog.locator("#unit-qty").fill("3")
+  await expect(dialog.getByTestId("modal-selection-label")).toHaveText("unidad × 3")
   await expect(price).toHaveText("$3.75")
+
+  // ...and the add is ONE line: the unit option at 3
+  await dialog.getByTestId("modal-add-to-cart").click()
+  await dialog.waitFor({ state: "hidden", timeout: 3_000 })
+  const cart = await page.evaluate(() => JSON.parse(localStorage.getItem("wg-cart") || "[]"))
+  expect(cart, "one selection + one quantity = one cart line").toHaveLength(1)
+  expect(cart[0]).toMatchObject({ name: "Manzanilla Hojas Deshidratadas", kind: "unit", qty: 3, unitPrice: 1.25 })
 
   await page.keyboard.press("Escape")
   await dialog.waitFor({ state: "hidden", timeout: 3_000 })

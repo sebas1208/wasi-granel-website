@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useState } from "react"
 import Image from "next/image"
 import Markdown from "react-markdown"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
@@ -9,7 +9,7 @@ import { addToCart } from "@/lib/cart"
 import {
   canonicalRateLabel,
   fmtPrice,
-  formatInUnit,
+  formatGrams,
   hasWeightPricing,
   optionLabel,
   optionPrice,
@@ -23,20 +23,32 @@ import {
 /**
  * Stitch "Modal Detalle de Producto (Quick View)": image showcase left; on the right the category
  * strip + close, title, price with the unit it refers to plus the canonical-rate badge, short + long
- * description, "Beneficios Clave", the weight pills, an EXACT amount row (weight or money) and the
- * quantity stepper + CTA, with the trust strip underneath.
+ * description, "Beneficios Clave", the option selector and the quantity stepper + CTA, with the trust
+ * strip underneath.
  *
  * Deliberately absent (user decisions): origen, rating, and the "Empaque Eco" block (packaging
  * belongs to the cart, ticket 14).
  *
- * ORDERING — THE OWNER'S DECISION (ticket 29, 2026-11-17). The free exact-amount input is gone. A
- * customer orders the product's DEFINED options, and every option row carries a MULTIPLIER, so the
- * amounts the old input used to express are still reachable as multiples of a real option:
- * 2 lb is the 1 lb option × 2, 3 kg is the 1 kg option × 3, $5 is the $1 option × 5. "They can buy
- * more units, but can't buy a dollar of a unit": a `money` ($) option is offered only on a
- * WEIGHT-PRICED product, while a `unit` option (Porción, Funda, Unidad) takes a quantity and nothing
- * else. MIN_GRAMS therefore stops being a customer-facing rule — an arbitrary weight below the 50 g
- * floor is no longer expressible (it stays in lib/payload.ts: the pricing floor maths uses it).
+ * ORDERING — THE OWNER'S DECISION (ticket 29, 2026-11-17, REVISED after seeing the first build).
+ * The free exact-amount input is gone and so is the "one row per option, each with its own
+ * multiplier" list: the owner rejected that as bad UI/UX ("I don't want to have a list per option,
+ * better a option selector and then a quantity selector"). So the control is now Stitch's own shape:
+ * pick ONE option from the selector, set ONE quantity, add ONCE — one choice, one quantity, one cart
+ * line. The rules behind it do not change:
+ *  - the options offered are the product's DEFINED options, in CMS order, and nothing else;
+ *  - a `money` ($) option is offered only on a WEIGHT-PRICED product ("they can buy more units, but
+ *    can't buy a dollar of a unit");
+ *  - a `unit` option (Porción, Funda, Unidad) takes a quantity and nothing else;
+ *  - there is no free amount input anywhere.
+ * MIN_GRAMS is not a customer-facing rule here — an arbitrary weight below the 50 g floor is no
+ * longer expressible (it stays in lib/payload.ts: the pricing floor maths uses it).
+ *
+ * LABELS — the owner's second correction: grams read as grams. A weight option uses its CMS label
+ * when it has one ("1 lb"), otherwise the grams exactly as the data holds them ("500 g", "1 kg") via
+ * `formatGrams` — NEVER converted into the product's pricing unit. `formatInUnit` is deliberately not
+ * used here: it converts into the pricing unit, which renders a 500 g option as "1.10 lb", and most
+ * weight options in the catalog carry no CMS label. `formatInUnit` is untouched — the canonical price
+ * text elsewhere still uses it.
  */
 export function WeightModal({
   product,
@@ -57,51 +69,42 @@ export function WeightModal({
   const img = gallery[0] ?? productImageUrl(product)
 
   /**
-   * The rows the customer can order: the product's OWN options, in CMS order, and nothing else.
-   *  - `weight` rows need their grams (that is what prices them);
-   *  - `money` ($) rows exist only for a weight-priced product;
-   *  - `unit` rows always pass.
+   * The options the customer can pick from: the product's OWN options, in CMS order, and nothing else.
+   *  - `weight` options need their grams (that is what prices them);
+   *  - `money` ($) options exist only for a weight-priced product;
+   *  - `unit` options always pass.
    */
-  const options = useMemo(
-    () =>
-      productOptions(product).filter((o) => {
-        if (o.kind === "weight") return !!o.weightGrams
-        if (o.kind === "money") return weightPriced && o.amount != null
-        return true
-      }),
-    [product, weightPriced],
-  )
+  const options = productOptions(product).filter((o) => {
+    if (o.kind === "weight") return !!o.weightGrams
+    if (o.kind === "money") return weightPriced && o.amount != null
+    return true
+  })
 
-  const [qtyByKey, setQtyByKey] = useState<Record<string, number>>(() =>
-    options[0] ? { [optionKey(options[0])]: 1 } : {},
-  )
+  /** The default selection: the FIRST defined option (the canonical unit), as the card does. */
+  const defaultKey = options[0] ? optionKey(options[0]) : null
+  const [selectedKey, setSelectedKey] = useState<string | null>(defaultKey)
+  const [qty, setQty] = useState(1)
   const [photo, setPhoto] = useState(0)
   const [descOpen, setDescOpen] = useState(false)
 
-  const initialQty = useMemo(
-    () => (options[0] ? { [optionKey(options[0])]: 1 } : {}),
-    [options],
-  )
+  // A stale key (or none) falls back to the first option, so the control is never without a selection.
+  const selected = options.find((o) => optionKey(o) === selectedKey) ?? options[0] ?? null
 
-  const setQty = (key: string, value: number) =>
-    setQtyByKey((prev) => ({ ...prev, [key]: Math.max(0, Number.isFinite(value) ? value : 0) }))
+  /** The server accepts qty 1..999 — the stepper can never produce anything it would reject. */
+  const clampQty = (v: number) => Math.min(999, Math.max(1, Math.round(Number.isFinite(v) ? v : 1)))
 
-  /** Weight options carry no display label in the CMS — derive it from the grams (owner, ticket 29). */
-  const rowLabel = (o: PurchaseOption) =>
-    o.kind === "weight" && !o.label?.trim() && o.weightGrams
-      ? formatInUnit(o.weightGrams, product.priceUnit)
-      : optionLabel(o)
+  /**
+   * The option's display label: its CMS label when it has one, otherwise the grams AS THE DATA HOLDS
+   * THEM — 500 -> "500 g", 1000 -> "1 kg" — never converted to the product's pricing unit (owner's
+   * correction, ticket 29 revision). `optionLabel` already prefers the CMS label; the weight fallback
+   * is spelled out here so the "no pounds" rule is visible at the point it is applied.
+   */
+  const optionText = (o: PurchaseOption) =>
+    o.label?.trim() || (o.kind === "weight" && o.weightGrams ? formatGrams(o.weightGrams) : optionLabel(o))
 
-  const firstUnitIdx = options.findIndex((o) => o.kind === "unit")
-
-  const multiplier = (o: PurchaseOption) => qtyByKey[optionKey(o)] ?? 0
-  const active = options.filter((o) => multiplier(o) > 0)
-  const total = active.reduce((sum, o) => sum + (optionPrice(product, o) ?? 0) * multiplier(o), 0)
-
-  /** Label for the CURRENT selection line ("1 lb", "3 opciones") — mirrors the old single-option line. */
-  const selectionLabel =
-    active.length === 1 ? rowLabel(active[0]) : active.length > 1 ? `${active.length} opciones` : "Elige una opción"
-  const selectionQty = active.length === 1 && multiplier(active[0]) > 1 ? ` × ${multiplier(active[0])}` : ""
+  const selectedLabel = selected ? optionText(selected) : ""
+  const selectedUnitPrice = selected ? optionPrice(product, selected) : null
+  const total = (selectedUnitPrice ?? 0) * qty
 
   const benefits = (product.benefits ?? []).map((b) => b?.text?.trim()).filter(Boolean) as string[]
   const short = product.shortDescription?.trim() ?? ""
@@ -115,66 +118,40 @@ export function WeightModal({
   /** Closing the Quick View resets it, so reopening starts from the default option again. */
   function handleOpenChange(next: boolean) {
     if (!next) {
-      setQtyByKey({ ...initialQty })
+      setSelectedKey(defaultKey)
+      setQty(1)
       setDescOpen(false)
       setPhoto(0)
     }
     onOpenChange(next)
   }
 
-  /** One defined option: its (derived) label, its unit price, and its multiplier. */
-  function renderRow(o: PurchaseOption, i: number) {
-    const key = optionKey(o)
-    const q = multiplier(o)
+  /** One selectable option: its label, its price, and whether it is the current choice. */
+  function renderOption(o: PurchaseOption) {
+    const isSel = selected != null && optionKey(o) === optionKey(selected)
     const unit = optionPrice(product, o)
-    const label = rowLabel(o)
-    // `#unit-qty` is kept for the plain single-unit case (a unit-priced product's own control).
-    const inputId = o.kind === "unit" ? (i === firstUnitIdx ? "unit-qty" : `unit-qty-${i}`) : `option-qty-${i}`
+    const label = optionText(o)
     return (
-      <div
-        key={key}
-        data-testid="modal-option-row"
+      <button
+        key={optionKey(o)}
+        type="button"
+        role="radio"
+        aria-checked={isSel}
+        data-testid="modal-option"
         data-kind={o.kind}
-        data-multiplier={q}
-        className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-1.5 transition-all ${
-          q > 0 ? "border-[#e5ac00] bg-surface-container-low" : "border-[#ead7c3] bg-surface-container-lowest"
+        data-label={label}
+        onClick={() => setSelectedKey(optionKey(o))}
+        className={`py-2 px-2 rounded-xl border text-center transition-all active:scale-95 ${
+          isSel
+            ? "bg-[#fcbf00] border-[#e5ac00] text-[#3a2e21] font-bold shadow-xs"
+            : "bg-surface-container-low text-secondary border-[#ead7c3] font-semibold hover:bg-surface-container hover:text-on-surface"
         }`}
       >
-        <div className="min-w-0">
-          <span className="block text-xs font-bold text-on-surface truncate">{label}</span>
-          <span className="block text-[11px] font-semibold text-muted-foreground">
-            {unit != null ? `${fmtPrice(unit)} c/u` : "—"}
-          </span>
-        </div>
-        <div className="flex items-center border border-[#d3c5ab] rounded-xl bg-surface p-0.5 shrink-0">
-          <button
-            type="button"
-            aria-label={`Quitar una unidad de ${label}`}
-            onClick={() => setQty(key, q - 1)}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container active:scale-90 transition-all"
-          >
-            <span className="material-symbols-outlined text-[16px]">remove</span>
-          </button>
-          <input
-            id={inputId}
-            type="number"
-            min={0}
-            inputMode="numeric"
-            value={q}
-            aria-label={`Cantidad de ${label}`}
-            onChange={(e) => setQty(key, parseInt(e.target.value, 10) || 0)}
-            className="w-12 h-7 bg-transparent text-center text-xs font-bold text-on-surface outline-none"
-          />
-          <button
-            type="button"
-            aria-label={`Añadir una unidad de ${label}`}
-            onClick={() => setQty(key, q + 1)}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container active:scale-90 transition-all"
-          >
-            <span className="material-symbols-outlined text-[16px]">add</span>
-          </button>
-        </div>
-      </div>
+        <span className="block text-xs leading-tight truncate">{label}</span>
+        <span className={`block text-[10px] leading-tight ${isSel ? "text-[#3a2e21]/75" : "text-muted-foreground"}`}>
+          {unit != null ? `${fmtPrice(unit)} c/u` : "—"}
+        </span>
+      </button>
     )
   }
 
@@ -258,7 +235,7 @@ export function WeightModal({
             </div>
           </div>
 
-          {/* Right: details, option rows with multipliers, add to cart */}
+          {/* Right: details, ONE option selector, quantity stepper + add to cart */}
           <div className="md:w-1/2 p-6 sm:p-8 flex flex-col justify-between bg-surface-container-lowest">
             <div>
               <div className="flex items-center justify-between gap-4 mb-3">
@@ -301,15 +278,15 @@ export function WeightModal({
                 )}
               </div>
 
-              {/* CURRENT price for the chosen options (what the customer is actually buying) */}
+              {/* CURRENT price for the chosen option × quantity (what the customer is actually buying) */}
               <div className="flex items-baseline gap-1.5 mb-3 flex-wrap">
                 <span data-testid="modal-selection-label" className="text-xs font-semibold text-secondary">
-                  {selectionLabel}
-                  {selectionQty}
+                  {selectedLabel}
+                  {selected && qty > 1 ? ` × ${qty}` : ""}
                 </span>
                 <span className="text-xs text-secondary">·</span>
                 <span data-testid="modal-price" className="font-headline text-lg font-bold text-deep-amber">
-                  {active.length ? fmtPrice(total) : "—"}
+                  {selected ? fmtPrice(total) : "—"}
                 </span>
               </div>
 
@@ -355,72 +332,85 @@ export function WeightModal({
                 </div>
               )}
 
-              {weightPriced ? (
-                <div className="mb-5">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-secondary">Selecciona tus opciones:</span>
-                    <span className="text-[11px] font-semibold text-deep-amber">Precio por opción</span>
-                  </div>
-                  {/* The Stitch "Selecciona el peso" block, now listing every defined option (weights
-                      plus the $ option) with its multiplier. The testid is kept for the layout gate. */}
-                  <div
-                    id="modal-gram-selector"
-                    data-testid="modal-gram-selector"
-                    role="group"
-                    aria-label="Opciones del producto"
-                    className="flex flex-col gap-1.5"
-                  >
-                    {options.map((o, i) => renderRow(o, i))}
-                  </div>
-                  <p className="mt-2 text-[11px] font-medium text-muted-foreground">
-                    Multiplica cada opción: 2 × 1 lb = 2 lb, 5 × $1 = $5.
-                  </p>
+              {/* THE option selector — Stitch's "Selecciona el peso" pill block, one pill per DEFINED
+                  option, exactly one selected at a time. `#modal-gram-selector` (the historical name)
+                  is only on a weight-priced product, which is also the only case with weight options. */}
+              <div className="mb-5">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-secondary">
+                    Selecciona tu opción:
+                  </span>
+                  <span className="text-[11px] font-semibold text-deep-amber">Precio por opción</span>
                 </div>
-              ) : (
-                <div className="mb-5">
-                  <label
-                    htmlFor={firstUnitIdx >= 0 ? "unit-qty" : undefined}
-                    className="text-xs font-bold uppercase tracking-wider text-secondary block mb-2"
-                  >
-                    ¿Cuántas unidades?
-                  </label>
-                  <div
-                    data-testid="modal-unit-options"
-                    role="group"
-                    aria-label="Opciones del producto"
-                    className="flex flex-col gap-1.5"
-                  >
-                    {options.map((o, i) => renderRow(o, i))}
-                  </div>
+                <div
+                  id={weightPriced ? "modal-gram-selector" : undefined}
+                  data-testid="modal-option-selector"
+                  role="radiogroup"
+                  aria-label={`Opciones de ${product.name}`}
+                  className={`grid gap-1.5 ${options.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}
+                >
+                  {options.map((o) => renderOption(o))}
                 </div>
-              )}
+              </div>
             </div>
 
             <div className="sticky bottom-0 bg-surface-container-lowest pt-3 pb-1 -mx-6 sm:-mx-8 px-6 sm:px-8 border-t border-[#f3dfcb]/60">
-              <div className="mb-4 mt-1">
+              {/* ONE quantity for the ONE selected option, then add — one cart line. The stepper is
+                  Stitch's own (`modal-qty-minus` / `modal-qty-value` / `modal-qty-plus`) sitting beside
+                  the CTA. `#unit-qty` is kept for a unit-priced product's quantity, as before. */}
+              <div className="flex items-center gap-3 mb-4 mt-1">
+                <div className="flex items-center border border-[#d3c5ab] rounded-2xl bg-surface p-1 shadow-2xs shrink-0">
+                  <button
+                    type="button"
+                    aria-label={`Quitar una unidad de ${selectedLabel}`}
+                    disabled={qty <= 1}
+                    onClick={() => setQty((q) => clampQty(q - 1))}
+                    className="w-8 h-8 rounded-xl flex items-center justify-center text-on-surface hover:bg-surface-container active:scale-90 transition-all disabled:opacity-30 disabled:hover:bg-transparent"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">remove</span>
+                  </button>
+                  <input
+                    id={weightPriced ? "modal-qty" : "unit-qty"}
+                    type="number"
+                    min={1}
+                    max={999}
+                    inputMode="numeric"
+                    value={qty}
+                    aria-label={`Cantidad de ${selectedLabel}`}
+                    onChange={(e) => setQty(clampQty(parseInt(e.target.value, 10)))}
+                    className="w-9 h-8 bg-transparent text-center text-xs font-bold text-on-surface outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Añadir una unidad de ${selectedLabel}`}
+                    onClick={() => setQty((q) => clampQty(q + 1))}
+                    className="w-8 h-8 rounded-xl flex items-center justify-center text-on-surface hover:bg-surface-container active:scale-90 transition-all"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">add</span>
+                  </button>
+                </div>
                 <button
                   type="button"
                   data-testid="modal-add-to-cart"
-                  disabled={active.length === 0}
+                  disabled={!selected}
                   onClick={() => {
-                    // Adds EVERY option row with a multiplier (each one is its own cart line).
-                    for (const o of active) {
-                      addToCart({
-                        productId: product.id,
-                        slug: product.slug,
-                        name: product.name,
-                        image: img,
-                        kind: o.kind,
-                        grams: o.kind === "weight" ? (o.weightGrams ?? null) : null,
-                        amount: o.kind === "money" ? (o.amount ?? null) : null,
-                        label: rowLabel(o),
-                        unitPrice: optionPrice(product, o) ?? 0,
-                        qty: multiplier(o),
-                      })
-                    }
+                    // Exactly ONE line: the selected option at the selected quantity.
+                    if (!selected) return
+                    addToCart({
+                      productId: product.id,
+                      slug: product.slug,
+                      name: product.name,
+                      image: img,
+                      kind: selected.kind,
+                      grams: selected.kind === "weight" ? (selected.weightGrams ?? null) : null,
+                      amount: selected.kind === "money" ? (selected.amount ?? null) : null,
+                      label: optionText(selected),
+                      unitPrice: optionPrice(product, selected) ?? 0,
+                      qty,
+                    })
                     handleOpenChange(false)
                   }}
-                  className="w-full py-3 px-5 rounded-2xl bg-foreground hover:bg-[#3a2e21] text-white text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-md disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex-1 py-3 px-5 rounded-2xl bg-foreground hover:bg-[#3a2e21] text-white text-xs font-bold flex items-center justify-center gap-2 active:scale-[0.98] transition-all shadow-md disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <span className="material-symbols-outlined text-[20px]">shopping_bag</span>
                   Agregar a mi canasta

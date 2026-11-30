@@ -1,6 +1,8 @@
 # 29: Quick View ordering — defined options with multipliers, no free weight
 
-**Status:** BUILDING 2026-11-17 — reopened. It was closed and the owner then looked at it in the browser and
+**Status:** REVISED 2026-11-17 — awaiting the owner's browser pass, deliberately NOT closed. The last build
+passed a green gate and he still rejected it on sight, so the gate is not the acceptance here; his eyes are.
+The revision does what he asked: one option selected plus one quantity, one cart line, and labels in grams. It was closed and the owner then looked at it in the browser and
 rejected the interaction. **His words:** "the UI/UX is bad, I don't want to have a list per option, better a
 option selector and then a quantity selector. Then g and kg should read as it don't translate to lb."
 
@@ -113,6 +115,40 @@ strengthened, not relaxed.
 **Verified end to end:** a control-produced weight line at a multiplier of 2 stored `optionLabel '1 lb'`,
 `grams 453.592`, `qty 2` with the right subtotal, and money/unit lines stored alongside it. The write path
 accepted every shape the new control produces, unchanged.
+
+## Revision 2026-11-17 (same day, after the owner looked at it in the browser)
+
+The owner rejected the interaction above, verbatim: *"the UI/UX is bad, I don't want to have a list per
+option, better a option selector and then a quantity selector. Then g and kg should read as it don't
+translate to lb."* Both corrections are now built; everything above this section describes the rejected
+first build.
+
+1. **One option, one quantity, one cart line.** The list of rows-with-their-own-multiplier is gone. The
+   control is Stitch's own shape (`modal-gram-selector`'s pill grid + the `modal-qty` stepper beside the
+   CTA): pick ONE option from the selector (`role="radiogroup"`, one `aria-checked="true"` at a time),
+   set ONE quantity, add. The CTA adds exactly one cart line. The rules are unchanged: the product's own
+   defined options in CMS order; a `$` option only on weight-priced products; a unit option takes a
+   quantity and nothing else; no free amount input.
+2. **Grams read as grams.** A weight option shows its CMS label when it has one ("1 lb"), otherwise the
+   grams as the data holds them (`formatGrams`: 500 → "500 g", 1000 → "1 kg") — never converted to the
+   pricing unit. `formatInUnit` is untouched (the canonical price text still uses it). The cart line's
+   `label` is the same string the control showed. Live catalog: 604 weight options, 304 of them with no
+   CMS label; max options on any product = 5 (95 products with 5, 55 with 4, 128 with 1), so the selector
+   is a handful of pills and no option is unreachable.
+
+**Verified 2026-11-17 (revision)** in a real browser at 1280 and 390 with a throwaway Playwright script:
+Almendras renders 5 pills — `1 lb | $5.99 c/u`, `½ lb | $3.00 c/u`, `500 g | $6.60 c/u`,
+`1 kg | $13.21 c/u`, `$1.00 | $1.00 c/u` — one `aria-checked`, one `#modal-qty`; picking `500 g` shows
+`500 g` / `$6.60` (no "1.10 lb" anywhere), quantity 2 shows `500 g × 2` / `$13.20`, and the add stores ONE
+line `{productId 28, kind weight, grams 500, label "500 g", qty 2, unitPrice 6.6}`. Manzanilla (unit) shows
+one pill (`unidad`), quantity only, no weight selector, no `$` option. The gate's two rewritten tests pass
+on both projects; the absent-control assertions (#custom-amount, Aplicar, Mínimo N g, modal-amount-error)
+are unchanged. `tsc` exit 0, `lint` 0 errors.
+
+**End to end after the revision:** POST /api/orders with the three lines the revised control produced
+(Almendras 500 g × 2, Almendras $1 × 1, Manzanilla unidad × 3) → **200 `{reference: "WG-2026-0018"}`**,
+stored as `subtotal 17.95` with `optionLabel` "500 g" / "$1.00" / "unidad" and server prices. The write
+path needed no change.
 
 ## Two data findings, neither a control bug
 
