@@ -83,13 +83,13 @@ export function CartDrawer({ open, onOpenChange }: { open: boolean; onOpenChange
         ) : (
           <>
             {/* Lines — cards on mobile (mobile mockup), divided rows on desktop (desktop mockup) */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5 lg:divide-y lg:divide-[#ead7c3]/60">
+            <div className="flex-1 overflow-y-auto px-5 pt-4 pb-6 space-y-4 lg:divide-y lg:divide-[#ead7c3]/60">
               {lines.map((l) => (
                 <div
                   key={l.id}
                   data-testid="cart-line"
                   data-line-id={l.id}
-                  className="flex gap-3.5 group p-3 rounded-xl bg-surface-container-lowest shadow-sm lg:p-0 lg:rounded-none lg:bg-transparent lg:shadow-none lg:pt-3.5 lg:first:pt-0"
+                  className="flex gap-3.5 group p-4 rounded-xl bg-surface-container-lowest shadow-sm lg:p-0 lg:rounded-none lg:bg-transparent lg:shadow-none lg:pb-5 lg:last:pb-0"
                 >
                   <div className="w-20 h-20 rounded-xl overflow-hidden bg-white border border-[#ead7c3] shrink-0 relative">
                     {l.image ? (
