@@ -8,8 +8,13 @@ import { fmtPrice } from "@/lib/payload"
 
 /**
  * Stitch "Con Carrito Lateral Interactivo" (desktop side drawer) and "Carrito Consciente Móvil"
- * (mobile full page) in one responsive component: a 460px panel sliding in from the right on lg+,
- * full-bleed on a phone.
+ * (mobile full page) in one responsive component: a panel sliding in from the right, floating clear
+ * of every screen edge with rounded corners at BOTH viewports (the owner asked for this on
+ * 2026-11-29: "make the sidebar floating rounded corners with space around", and confirmed "No, on
+ * mobile its the same"). This DIVERGES from both mockups, which draw a flush full-height panel —
+ * the desktop one as `aside ... w-full max-w-[460px] ... h-full border-l` inside `fixed inset-0
+ * flex justify-end`, the mobile one as a full-bleed page. The owner's instruction wins; see the
+ * className on SheetContent below.
  *
  * Deliberately absent, per the agreed ticket-14 scope:
  *   - packaging — the per-line label and the "Envases Retornables Wasi" toggle + fee (no CMS data;
@@ -30,7 +35,7 @@ export function CartDrawer({ open, onOpenChange }: { open: boolean; onOpenChange
         showCloseButton={false}
         aria-label="Carrito de compras"
         data-testid="cart-drawer"
-        className="w-full sm:max-w-[460px] bg-[#fff8f4] text-[#544738] border-l border-[#ead7c3] p-0 gap-0 flex flex-col"
+        className="w-auto h-auto inset-3 sm:left-auto sm:w-[460px] sm:max-w-[460px] bg-[#fff8f4] text-[#544738] border border-[#ead7c3] rounded-2xl overflow-hidden shadow-2xl p-0 gap-0 flex flex-col"
       >
         {/* Header */}
         <div className="p-5 md:p-6 bg-white border-b border-[#ead7c3] flex items-center justify-between shrink-0 shadow-xs">
