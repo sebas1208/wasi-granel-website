@@ -213,3 +213,13 @@ Note: this is the same *shape* as the Admin Panel's own `popup-button` mismatch 
   delivery cases and the father reads the order and corrects it if needed, which is deliberate for launch.
   Later this could come from the address itself (or a maps lookup), so the picker is a confirmation rather
   than a question. Not for now — and note it interacts with `Orders.zone`, which is an enum.
+
+- **`unit` options carry labels that are sometimes SIZES, and the Quick View now hides all of them (from
+  ticket 29).** The rule shipped is "a `unit` option shows only its price", which is right when the label is a
+  container word (`unidad`, `Porción`, `Funda`) — but the canonical catalog fixture also holds `unit` options
+  labelled `½ Libra` (42 products), `250 cm3`, `500 cm3`, `100/150/400/750 cm3`, `250 ml`, `12 unid.`. For
+  those, hiding the label leaves a bare price that no longer says what it buys. **No live product is affected
+  today** — live `unit` labels are only `unidad` (123) and `Porción` (1) — so this lands the day those options
+  are loaded, which is when the real prices arrive. The safe refinement is to hide the label only when it
+  contains no digit, since a size always carries a number. Small change, but it has to happen before that
+  data load, not after.

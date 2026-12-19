@@ -1,8 +1,10 @@
 # 29: Quick View ordering — defined options with multipliers, no free weight
 
-**Status:** REVISED 2026-11-17 — awaiting the owner's browser pass, deliberately NOT closed. The last build
-passed a green gate and he still rejected it on sight, so the gate is not the acceptance here; his eyes are.
-The revision does what he asked: one option selected plus one quantity, one cart line, and labels in grams. It was closed and the owner then looked at it in the browser and
+**Status:** DONE 2026-12-18 — closed by the owner. He accepted it three weeks after the revision landed and
+said plainly that he did not want to stay blocked on it, so it closes on his word rather than on a further
+browser pass of his own. Worth recording honestly: the last build before the revision passed a green gate and
+he still rejected it on sight, so the gate was never the acceptance here — his eyes were, and this time he
+chose to accept without another look. It was closed and the owner then looked at it in the browser and
 rejected the interaction. **His words:** "the UI/UX is bad, I don't want to have a list per option, better a
 option selector and then a quantity selector. Then g and kg should read as it don't translate to lb."
 
@@ -87,6 +89,22 @@ the file being rewritten, so they go with it. Worth striking from ticket 24 rath
 
 **Verification:** the Quick View is client-interactive, so browser-verify both viewports per `AGENTS.md`, plus
 `check:layout` green, `tsc` and `lint` clean.
+
+## Polish rounds after the revision (all on his review, all verified)
+
+Four rounds, each found by him looking at the real thing and none by the gate:
+
+1. **The interaction** — a row per option with its own multiplier became one option selected plus one quantity.
+2. **The quantity control** — the `<input type="number">` (a browser-drawn field with spinner arrows) became a
+   displayed number between the buttons, measured as `appearance: none` with no border and no background.
+3. **The pill labels** — `c/u` came off (the price is already per option), and the dollar option stopped
+   printing its own figure twice.
+4. **The unit option's label** — a `unit` option now shows only its price. Its label is a container word
+   ('unidad', 'Porción', 'Funda') and the price is already per option, so the word restated the number. Weight
+   and money options keep their labels, because there the label IS the quantity.
+
+That pattern is the useful lesson: every one of those four was a presentation judgement the layout gate is
+structurally unable to make. A green gate says the code matches the tests.
 
 ## Acceptance
 - [x] The Quick View offers only the product's defined options, each with a multiplier.
