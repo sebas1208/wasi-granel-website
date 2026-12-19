@@ -4,9 +4,9 @@
 
 **Blocked by:** None.
 
-**Status:** TIER 1 DONE 2026-12-18 — the active exposure is closed. Tiers 2 and 3 below are untouched and are
-what remains. (The earlier block was the owner's network blocking outbound port 22; it cleared when they
-changed networks.)
+**Status:** DONE 2026-12-18 — all four original acceptance boxes met and verified from outside the box. The
+additional problems this work uncovered moved to **ticket 30**. (The earlier block was the owner's network
+blocking outbound port 22; it cleared when they changed networks.)
 
 **THE BLOCKER: outbound port 22 is blocked on the owner's network.** Measured, not assumed:
 
@@ -79,17 +79,9 @@ already proven - `ssh wasi-vps` used `~/.ssh/wasi-granel-vps` successfully befor
 uptime, and the last 24 hours contained **zero** — so the box was not under active attack, it had simply been
 exposed long enough to accumulate internet background noise. Still worth closing, which it now is.
 
-## Tiers 2 and 3 - NOT done, and they need the owner
+## What remained here, and where it went
 
-**Tier 2 (can break production, so do it with the owner awake):**
-- **A firewall.** `ufw` is installed but `inactive`. The right answer, but Coolify needs its own ports and it
-  is easy to cut the CMS off from Traefik. Must allow 22/80/443 and whatever Coolify genuinely needs.
-- **83 pending updates and a reboot required**, with 59 days of uptime. A production reboot; containers should
-  come back, but that is a "should".
-
-**Tier 3 (hygiene):**
-- `0.0.0.0:3000` is listening publicly - almost certainly the CMS container port, which should only be
-  reachable through Traefik on 443. Same question for 8000 (Coolify's UI) and 8080. The owner's earlier network
-  was blocking those ports, which is why nobody noticed; the open internet is not.
-- `root` is the only account with a shell, and the main `sshd_config` contradicts itself (`PermitRootLogin yes`
-  on line 42 vs `prohibit-password` on line 67). The drop-in now wins, but the contradiction should go.
+Tier 1 closed the active exposure. The other two tiers this work uncovered - a firewall, 83 pending updates
+with a reboot required, Coolify exposed over plain HTTP, and the CMS's container port published to the world -
+are **not this ticket's scope** and can break production, so they moved to **ticket 30** rather than growing
+this one. This ticket closes on its own four acceptance boxes, which are met.
