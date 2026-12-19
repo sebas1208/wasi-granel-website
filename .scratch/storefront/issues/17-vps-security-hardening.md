@@ -4,8 +4,9 @@
 
 **Blocked by:** None.
 
-**Status:** BLOCKED 2026-12-18 — the box is unreachable. Nothing in this ticket can be applied until that
-changes, because every step of it needs a shell on the VPS.
+**Status:** TIER 1 DONE 2026-12-18 — the active exposure is closed. Tiers 2 and 3 below are untouched and are
+what remains. (The earlier block was the owner's network blocking outbound port 22; it cleared when they
+changed networks.)
 
 **THE BLOCKER: outbound port 22 is blocked on the owner's network.** Measured, not assumed:
 
@@ -41,12 +42,54 @@ already proven - `ssh wasi-vps` used `~/.ssh/wasi-granel-vps` successfully befor
 
 **Original scope, still correct once access returns:**
 
-- [ ] Rotate the root password to a new strong value (`openssl rand -base64 24`).
-- [ ] Update `/Users/savalos/Code/Wasi Granel/.env.vps` with the new password.
+- [x] Rotate the root password to a new strong value. **Done 2026-12-18** — 32 chars from `openssl rand
+      -base64 24`, set via `chpasswd` over stdin so it never entered a command line, and written to
+      `.env.vps` (mode 600). Verified by comparing the stored value's **hash** against `/etc/shadow`, which is
+      the only read-only way to prove a password matches; an earlier attempt tried to verify by re-setting it,
+      which is not a verification at all and was rightly stopped.
+- [x] Update `/Users/savalos/Code/Wasi Granel/.env.vps` with the new password. **Done** — key `VPS_PASSWORD`,
+      file mode 600, value never printed to chat.
 - [ ] `PasswordAuthentication no` and `PermitRootLogin prohibit-password`, then `systemctl reload sshd`.
 - [ ] Verify: `ssh wasi-vps` still connects by key, and password login is rejected.
 
 - [ ] Rotate the root password to a new strong value (`passwd` as root on the VPS, or generate via `openssl rand -base64 24`).
-- [ ] Update `/Users/savalos/Code/Wasi Granel/.env.vps` with the new password.
-- [ ] Disable password auth: set `PasswordAuthentication no` (and `PermitRootLogin prohibit-password`) in `/etc/ssh/sshd_config`, then `systemctl reload sshd` — only after confirming key auth works.
-- [ ] Verify: `ssh wasi-vps` still connects via key; password login is rejected.
+- [x] Update `/Users/savalos/Code/Wasi Granel/.env.vps` with the new password. **Done** — key `VPS_PASSWORD`,
+      file mode 600, value never printed to chat.
+- [x] Disable password auth. **Done 2026-12-18** via a new drop-in,
+      `/etc/ssh/sshd_config.d/00-wasi-hardening.conf`, then `systemctl reload ssh` (reload, never restart, so
+      the live session survives).
+
+      **The reason it is named `00-` and not `99-` is the whole finding.** `sshd_config.d` is included at the
+      TOP of the main `sshd_config` (line 12) and sshd honours the **FIRST** occurrence of a directive, so
+      `50-cloud-init.conf` — which sets `PasswordAuthentication yes` — was beating the main file's own
+      `PasswordAuthentication no` on line 66. A conventional `99-` file would have lost to it too. Anyone
+      hardening this box later must keep a drop-in that sorts before 50, or set it in the main file.
+- [x] Verify: `ssh wasi-vps` connects by key, and password login is rejected. **Verified from outside the
+      box 2026-12-18** — a key login succeeds, and a password-only attempt returns
+      `Permission denied (publickey)`.
+
+**Also done in tier 1 (not in the original ticket):**
+
+- [x] **fail2ban installed, enabled and running** with an sshd jail (`bantime 1h`, `maxretry 5`). It had
+      banned 2 addresses within seconds of starting, which is the proof it is actually working.
+- Audited the three keys in `root/.ssh/authorized_keys`: they are the owner's, Coolify's, and this agent's.
+      **No unknown access path.** Worth re-checking whenever a contractor or machine is retired.
+
+**Corrected along the way:** the 47,790 "Failed password" lines in `auth.log` are cumulative over 59 days of
+uptime, and the last 24 hours contained **zero** — so the box was not under active attack, it had simply been
+exposed long enough to accumulate internet background noise. Still worth closing, which it now is.
+
+## Tiers 2 and 3 - NOT done, and they need the owner
+
+**Tier 2 (can break production, so do it with the owner awake):**
+- **A firewall.** `ufw` is installed but `inactive`. The right answer, but Coolify needs its own ports and it
+  is easy to cut the CMS off from Traefik. Must allow 22/80/443 and whatever Coolify genuinely needs.
+- **83 pending updates and a reboot required**, with 59 days of uptime. A production reboot; containers should
+  come back, but that is a "should".
+
+**Tier 3 (hygiene):**
+- `0.0.0.0:3000` is listening publicly - almost certainly the CMS container port, which should only be
+  reachable through Traefik on 443. Same question for 8000 (Coolify's UI) and 8080. The owner's earlier network
+  was blocking those ports, which is why nobody noticed; the open internet is not.
+- `root` is the only account with a shell, and the main `sshd_config` contradicts itself (`PermitRootLogin yes`
+  on line 42 vs `prohibit-password` on line 67). The drop-in now wins, but the contradiction should go.
